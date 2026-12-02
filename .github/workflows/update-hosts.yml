@@ -1,23 +1,39 @@
 name: Update hosts
 
-permissions:
-  contents: read
-
 on:
   schedule:
     - cron: '0 * * * *'
   workflow_dispatch:
 
+# Only one generation/compare/publish cycle may run at a time. This prevents
+# two runs from comparing against the same published version and racing to deploy.
 concurrency:
-  # Avoid concurrent runs comparing and publishing against the same Pages version.
   group: update-hosts
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
-  update-hosts:
+  generate:
+    name: Generate and compare blocklist
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      changed: ${{ steps.compare.outputs.changed }}
+
     steps:
-      - name: Checkout
+      - name: Require the production branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
+            echo "This workflow may publish only from the main branch." >&2
+            echo "Current ref: $GITHUB_REF" >&2
+            exit 1
+          fi
+
+      - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -25,78 +41,134 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version-file: ".python-version"
+          python-version-file: .python-version
 
       - name: Install uv
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
+          version: "0.13.10"
           enable-cache: true
 
-      - name: Install dependencies
+      - name: Install locked dependencies
         run: uv sync --locked
 
       - name: Generate hosts.txt
-        run: uv run adblock2mikrotik
+        shell: bash
+        run: |
+          set -euo pipefail
+          uv run --locked adblock2mikrotik --output "$RUNNER_TEMP/hosts.txt"
 
-      - name: Compare with published list
-        id: compare
+      - name: Validate generated blocklist
         shell: bash
         run: |
           set -euo pipefail
 
-          published_file="$RUNNER_TEMP/published-hosts.txt"
-          published_url="https://eugenescodes.github.io/adblock2mikrotik/hosts.txt?run=${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          status="$(curl --silent --show-error --location \
-            --retry 3 \
-            --output "$published_file" \
-            --write-out '%{http_code}' \
-            "$published_url")"
+          generated_file="$RUNNER_TEMP/hosts.txt"
 
-          if [[ "$status" == "404" ]]; then
-            echo "Published list not found; this will be the initial deployment."
-            changed=true
-          elif [[ "$status" != "200" ]]; then
-            echo "Unexpected HTTP status while checking published list: $status" >&2
+          if [[ ! -s "$generated_file" ]]; then
+            echo "Generated hosts.txt is missing or empty." >&2
             exit 1
-          else
-            set +e
-            diff -u \
-              <(sed '/^# Last modified:/d' hosts.txt) \
-              <(sed '/^# Last modified:/d' "$published_file") \
-              > "$RUNNER_TEMP/hosts.diff"
-            diff_status=$?
-            set -e
-
-            case "$diff_status" in
-              0) changed=false ;;
-              1) changed=true ;;
-              *)
-                cat "$RUNNER_TEMP/hosts.diff" >&2
-                echo "Failed to compare generated and published hosts lists." >&2
-                exit "$diff_status"
-                ;;
-            esac
           fi
 
-          echo "changed=$changed" >> "$GITHUB_OUTPUT"
-          echo "$changed" > publish-changed.txt
+          domain_count="$(grep -cE '^0\.0\.0\.0 [a-z0-9.-]+$' "$generated_file" || true)"
+          if [[ "$domain_count" -lt 1 ]]; then
+            echo "Generated hosts.txt contains no valid blocklist entries." >&2
+            exit 1
+          fi
 
-      - name: Upload generated list for Pages deployment
+          echo "Validated $domain_count blocklist entries."
+
+      - name: Compare with the currently published list
+        id: compare
+        shell: bash
+        env:
+          PUBLISHED_HOSTS_URL: https://eugenescodes.github.io/adblock2mikrotik/hosts.txt
+        run: |
+          set -euo pipefail
+
+          generated_file="$RUNNER_TEMP/hosts.txt"
+          published_file="$RUNNER_TEMP/published-hosts.txt"
+          compare_url="${PUBLISHED_HOSTS_URL}?verify=${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+
+          # Do not use curl --fail here: HTTP 404 is a valid signal for the
+          # first deployment. Network errors are still treated as failures.
+          curl_exit=0
+          http_status="$(curl \
+            --silent \
+            --show-error \
+            --location \
+            --max-redirs 5 \
+            --connect-timeout 10 \
+            --max-time 120 \
+            --retry 3 \
+            --retry-delay 2 \
+            --retry-max-time 45 \
+            --proto '=https' \
+            --proto-redir '=https' \
+            --output "$published_file" \
+            --write-out '%{http_code}' \
+            "$compare_url")" || curl_exit=$?
+
+          if [[ "$curl_exit" -ne 0 ]]; then
+            echo "Could not retrieve the currently published blocklist (curl exit $curl_exit)." >&2
+            exit "$curl_exit"
+          fi
+
+          case "$http_status" in
+            404)
+              echo "Published hosts.txt does not exist yet; this is the initial deployment."
+              changed=true
+              ;;
+            200)
+              # The generated timestamp changes on every run. Ignore only that
+              # line; compare all other metadata and all blocklist entries.
+              diff_status=0
+              diff -u \
+                <(sed '/^# Last modified:/d' "$generated_file") \
+                <(sed '/^# Last modified:/d' "$published_file") \
+                > "$RUNNER_TEMP/hosts.diff" || diff_status=$?
+
+              case "$diff_status" in
+                0)
+                  changed=false
+                  ;;
+                1)
+                  changed=true
+                  echo "The generated blocklist differs from the published version."
+                  ;;
+                *)
+                  cat "$RUNNER_TEMP/hosts.diff" >&2 || true
+                  echo "Failed to compare generated and published blocklists." >&2
+                  exit "$diff_status"
+                  ;;
+              esac
+              ;;
+            *)
+              echo "Unexpected HTTP status while checking published hosts.txt: $http_status" >&2
+              exit 1
+              ;;
+          esac
+
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+          echo "Blocklist changed: $changed"
+
+      - name: Upload generated blocklist
+        if: steps.compare.outputs.changed == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: hosts-publish-${{ github.run_id }}
-          path: |
-            hosts.txt
-            publish-changed.txt
+          name: hosts-publish-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/hosts.txt
           if-no-files-found: error
           retention-days: 1
 
   publish:
-    needs: update-hosts
+    name: Publish changed blocklist to GitHub Pages
+    needs: generate
+    if: needs.generate.outputs.changed == 'true'
     permissions:
       contents: read
       pages: write
       id-token: write
-    uses: $/.github/workflows/publish-hosts.yml
+    uses: ./.github/workflows/publish-hosts.yml
     with:
-      artifact-name: hosts-publish-${{ github.run_id }}
+      artifact-name: hosts-publish-${{ github.run_id }}-${{ github.run_attempt }}
