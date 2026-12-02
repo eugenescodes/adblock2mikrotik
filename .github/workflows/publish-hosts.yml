@@ -18,8 +18,8 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-      pages: write
-      id-token: write
+      pages: write # Required to deploy the generated blocklist to GitHub Pages
+      id-token: write # Required for GitHub Pages OIDC deployment
     concurrency:
       group: github-pages-deployment
       cancel-in-progress: false

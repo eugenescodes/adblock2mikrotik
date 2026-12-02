@@ -1,6 +1,6 @@
 # Git hooks run automatically (see README → Development):
 #   - on every `git commit`: fast checks that fix files themselves
-#   - on every `git push`:   mypy + pytest (report only, can't auto-fix)
+#   - on every `git push`:   ty + zizmor + pytest (report only, can't auto-fix)
 # Install once per clone (installs both hooks): uv run pre-commit install
 # Run the commit hooks on the whole repo manually: uv run pre-commit run --all-files
 
@@ -58,9 +58,17 @@ repos:
   # on every commit would just block work-in-progress commits. CI runs them too.
   - repo: local
     hooks:
-      - id: mypy
-        name: mypy
-        entry: uv run mypy .
+      - id: ty
+        name: ty
+        entry: uv run ty check
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]
+
+      - id: zizmor
+        name: zizmor
+        entry: uv run zizmor --pedantic --strict-collection --format=github .
         language: system
         pass_filenames: false
         always_run: true
@@ -76,14 +84,14 @@ repos:
 
   # Schema validation for GitHub Actions workflows and Dependabot config
   - repo: https://github.com/python-jsonschema/check-jsonschema
-    rev: 0.39.0
+    rev: 0.40.0
     hooks:
       - id: check-github-workflows
       - id: check-dependabot
 
   # Markdown lint with auto-fix
   - repo: https://github.com/rvben/rumdl-pre-commit
-    rev: v0.3.7
+    rev: v0.3.10
     hooks:
       - id: rumdl
         args: [--fix]

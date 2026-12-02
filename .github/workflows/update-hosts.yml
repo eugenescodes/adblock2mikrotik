@@ -167,8 +167,8 @@ jobs:
     if: needs.generate.outputs.changed == 'true'
     permissions:
       contents: read
-      pages: write
-      id-token: write
-    uses: ./.github/workflows/publish-hosts.yml
+      pages: write # Required to deploy the generated blocklist to GitHub Pages
+      id-token: write # Required for GitHub Pages OIDC deployment
+    uses: $/.github/workflows/publish-hosts.yml
     with:
       artifact-name: hosts-publish-${{ github.run_id }}-${{ github.run_attempt }}

@@ -274,7 +274,8 @@ For more Hagezi lists, visit the
 
 This project uses [uv](https://docs.astral.sh/uv/) for dependency management,
 [Ruff](https://docs.astral.sh/ruff/) for linting/formatting,
-[mypy](https://mypy-lang.org/) for static type checking,
+[ty](https://docs.astral.sh/ty/) for static type checking,
+[zizmor](https://docs.zizmor.sh/) for GitHub Actions security checks,
 [pytest](https://docs.pytest.org/) for testing, and
 [pre-commit](https://pre-commit.com/) to run all of these automatically as git
 hooks.
@@ -334,19 +335,19 @@ on every `git push`. There is nothing to remember or run by hand.
 ### How the checks are organized
 
 Checks run at three points. Formatting and lint hooks can fix files on commit;
-`mypy` and `pytest` report problems on both commit and push. CI runs the checks
-across the repository and builds the Docker image.
+`ty`, `zizmor`, and `pytest` report problems on push. CI runs the checks across
+the repository and builds the Docker image.
 
 | When | What runs | Fixes automatically? |
 | --- | --- | --- |
-| `git commit` | Formatting, linting, file hygiene, mypy, pytest | Yes, where possible |
-| `git push` | mypy, pytest | No — you fix the reported problem |
+| `git commit` | Formatting, linting, file hygiene, workflow schemas | Yes, where possible |
+| `git push` | ty, zizmor, pytest | No — you fix the reported problem |
 | CI (push to `main`, Pull Request to `main`, or manual) | Repository checks and Docker build | Fix-capable hooks may modify the runner checkout; CI does not commit changes |
 
 ### On every commit
 
-File-specific hooks run on staged files. `mypy` and `pytest` run against the
-whole project on every commit.
+File-specific hooks run on staged files. Workflow and file hygiene checks run
+against the repository on commit.
 
 | Check | What it does |
 | --- | --- |
@@ -387,12 +388,13 @@ Before anything is sent to GitHub, the `pre-push` hook runs:
 
 | Check | What it does |
 | --- | --- |
-| `mypy` | Strict static type checking of the whole project (`[tool.mypy]` in `pyproject.toml`) |
+| `ty` | Static type checking of the whole project |
+| `zizmor` | Security analysis of GitHub Actions workflows and repository configuration |
 | `pytest` | Runs the full test suite |
 
-These checks cannot fix problems. They are configured to run on both
-`pre-commit` and `pre-push`, so a failing check blocks either operation. Fix the
-reported issue, then commit and push again.
+These checks cannot fix problems. They are configured for `pre-push`, so a
+failing check blocks the push. Fix the reported issue, then commit and push
+again.
 
 ### GitHub Actions workflows
 
@@ -400,7 +402,7 @@ The repository uses these workflows:
 
 | Workflow | Runs on | What it does |
 | --- | --- | --- |
-| [`ci.yml`](.github/workflows/ci.yml) | push to `main`, Pull Request to `main`, manual | Runs pre-commit hooks, mypy, pytest, and a Docker build |
+| [`ci.yml`](.github/workflows/ci.yml) | push to `main`, Pull Request to `main`, manual | Runs pre-commit hooks, ty, zizmor, pytest, and a Docker build |
 | [`update-hosts.yml`](.github/workflows/update-hosts.yml) | every hour, manual | Generates and compares `hosts.txt`, then calls the publishing workflow |
 | [`publish-hosts.yml`](.github/workflows/publish-hosts.yml) | called by `update-hosts.yml` | Reusable workflow that deploys to GitHub Pages only if the domain list changed |
 
@@ -438,7 +440,8 @@ uv run pre-commit run --all-files --hook-stage pre-push  # push checks
 
 uv run ruff check . --fix   # lint + autofix
 uv run ruff format .        # format
-uv run mypy .               # type checking
+uv run ty check             # type checking
+uv run zizmor .             # GitHub Actions security analysis
 uv run pytest -v            # tests
 ```
 
@@ -455,10 +458,10 @@ CI still runs every check, so skipped problems will show up there.
 
 ### Updating hook versions
 
-The Ruff, mypy and pytest hooks run through `uv run`, so they always use the
-versions pinned in `uv.lock` (updated by Dependabot). The other hooks are pinned
-by `rev:` in `.pre-commit-config.yaml`, which Dependabot does not update —
-refresh them from time to time:
+The Ruff, ty, zizmor and pytest hooks run through `uv run`, so they always use
+the versions pinned in `uv.lock` (updated by Dependabot). The other hooks are
+pinned by `rev:` in `.pre-commit-config.yaml`, which Dependabot does not update
+— refresh them from time to time:
 
 ```bash
 uv run pre-commit autoupdate
@@ -466,8 +469,9 @@ uv run pre-commit run --all-files   # make sure everything still passes
 ```
 
 > [!NOTE]
-> Development dependencies (ruff, mypy, pytest, and pre-commit) are **not**
-> included in the Docker image, which contains only production dependencies.
+> Development dependencies (ruff, ty, zizmor, pytest, and pre-commit) are
+> **not** included in the Docker image, which contains only production
+> dependencies.
 
 ## Contributing
 
@@ -477,8 +481,8 @@ uv run pre-commit run --all-files   # make sure everything still passes
 2. Fork the repo and create a feature branch:
    `git checkout -b feature/your-feature`
 3. Do the [one-time setup](#one-time-setup-after-cloning) — `uv sync` and
-   `uv run pre-commit install`. Formatting is fixed on commit, while `mypy`
-   and the tests run on both commit and push.
+   `uv run pre-commit install`. Formatting is fixed on commit, while `ty`,
+   `zizmor`, and the tests run on push.
 4. Make your changes and commit with a clear message.
 5. Push to your fork and open a Pull Request targeting `main` with a
    description of what and why.

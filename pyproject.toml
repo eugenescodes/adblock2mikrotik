@@ -16,14 +16,14 @@ build-backend = "uv_build"
 dev = [
     "ruff>=0.16.10",
     "pytest>=9.1.1",
-    "mypy>=2.4.0",
     "pre-commit>=4.6.2",
     "rumdl>=0.3.2",
+    "ty>=1.0.0",
+    "zizmor>=1.33.1",
 ]
 
-[tool.mypy]
-python_version = "3.12"
-strict = true
+[tool.ty.environment]
+python-version = "3.12"
 
 [tool.pytest]
 addopts = ["-ra", "-q"]
