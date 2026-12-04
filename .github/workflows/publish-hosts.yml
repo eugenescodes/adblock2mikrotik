@@ -88,7 +88,9 @@ jobs:
               </p>
               <p>
                 Direct URL for RouterOS:
-                <code>https://eugenescodes.github.io/adblock2mikrotik/hosts.txt</code>
+              </p>
+              <p>
+                <a href="./hosts.txt">https://eugenescodes.github.io/adblock2mikrotik/hosts.txt</a>
               </p>
               <p>
                 Sources and documentation:
@@ -178,6 +180,7 @@ jobs:
               && "$hosts_curl_exit" -eq 0 && "$hosts_status" == "200" ]]; then
               if grep -qi '<title>adblock2mikrotik</title>' "$index_file" \
                 && grep -q 'href="./hosts.txt"' "$index_file" \
+                && grep -q '<a href="./hosts.txt">https://eugenescodes.github.io/adblock2mikrotik/hosts.txt</a>' "$index_file" \
                 && cmp --silent artifact/hosts.txt "$hosts_file"; then
                 echo "GitHub Pages homepage and hosts.txt are available and verified."
                 echo "Published URL: ${base_url}/hosts.txt"
