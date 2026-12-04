@@ -21,10 +21,10 @@ storage).
 
 | List | Description |
 | --- | --- |
-| [Hagezi Multi PRO mini](https://github.com/hagezi/dns-blocklists?tab=readme-ov-file#ledger-multi-pro-mini-recommended-for-browsermobile-adblockers-) | General ad/tracker blocking |
-| [Hagezi TIF mini](https://github.com/hagezi/dns-blocklists?tab=readme-ov-file#closed_lock_with_key-threat-intelligence-feeds---mini-version-) | Threat intelligence feeds |
+| [Hagezi Multi PRO mini](https://github.com/hagezi/dns-blocklists?tab=readme-ov-file#promini) | General ad/tracker blocking |
+| [Hagezi TIF mini](https://github.com/hagezi/dns-blocklists?tab=readme-ov-file#tifmini) | Threat intelligence feeds |
 <!--
-| [Hagezi Gambling mini](https://github.com/hagezi/dns-blocklists?tab=readme-ov-file#slot_machine-gambling---mini-version-) | Gambling sites |
+| [Hagezi Gambling mini](https://github.com/hagezi/dns-blocklists?tab=readme-ov-file#gamblingmini) | Gambling sites |
 -->
 
 ## Features
@@ -211,8 +211,8 @@ cp src/adblock2mikrotik/config.toml.example config.toml
 ```toml
 [sources]
 urls = [
-    "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/pro.mini.txt",
-    "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/tif.mini.txt",
+    "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/adblock/pro.mini.txt",
+    "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/adblock/tif.mini.txt",
 ]
 ```
 

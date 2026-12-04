@@ -1,7 +1,7 @@
 # ─── Stage 1: builder ───
 # Build the application in a separate image so the runtime image needs no uv.
 FROM python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS builder
-COPY --from=ghcr.io/astral-sh/uv:0.13.7@sha256:96f40d3904aad8d0bd010539001d36c8e2188b981e1334471a90c4a1d93bb490 /uv /uvx /bin/
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 
 # Use the Python provided by this image instead of downloading a managed one.
 ENV UV_PYTHON_DOWNLOADS=0 \

@@ -214,6 +214,10 @@ def test_bundled_default_config_is_valid() -> None:
 
     assert urls
     assert all(url.startswith("https://") for url in urls)
+    assert urls == [
+        "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/adblock/pro.mini.txt",
+        "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/adblock/tif.mini.txt",
+    ]
 
 
 # ------------------------------------------------------------------
