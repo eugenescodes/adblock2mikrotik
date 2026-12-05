@@ -23,8 +23,8 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      pages: write
-      id-token: write
+      pages: write # Required to deploy the generated site to GitHub Pages
+      id-token: write # Required to authenticate the Pages deployment
     environment:
       name: github-pages
       url: ${{ steps.retry_deployment.outputs.page_url || steps.deployment.outputs.page_url }}
