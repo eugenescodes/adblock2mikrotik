@@ -2,7 +2,7 @@ name: Update hosts
 
 on:
   schedule:
-    - cron: '0 * * * *'
+    - cron: '0 */4 * * *'
   workflow_dispatch:
 
 # Only one generation/compare/publish cycle may run at a time. This prevents
