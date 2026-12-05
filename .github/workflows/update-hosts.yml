@@ -4,24 +4,30 @@ on:
   schedule:
     - cron: '0 */4 * * *'
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - pages/index.html
 
-# Only one generation/compare/publish cycle may run at a time. This prevents
-# two runs from comparing against the same published version and racing to deploy.
 concurrency:
-  group: update-hosts
+  group: github-pages
   cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
-  generate:
-    name: Generate and compare blocklist
+  publish:
+    name: Generate and publish blocklist
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    outputs:
-      changed: ${{ steps.compare.outputs.changed }}
-
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Require the production branch
         shell: bash
@@ -29,7 +35,6 @@ jobs:
           set -euo pipefail
           if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
             echo "This workflow may publish only from the main branch." >&2
-            echo "Current ref: $GITHUB_REF" >&2
             exit 1
           fi
 
@@ -58,117 +63,79 @@ jobs:
           set -euo pipefail
           uv run --locked adblock2mikrotik --output "$RUNNER_TEMP/hosts.txt"
 
-      - name: Validate generated blocklist
+      - name: Prepare Pages site
         shell: bash
         run: |
           set -euo pipefail
-
-          generated_file="$RUNNER_TEMP/hosts.txt"
-
-          if [[ ! -s "$generated_file" ]]; then
-            echo "Generated hosts.txt is missing or empty." >&2
+          hosts_file="$RUNNER_TEMP/hosts.txt"
+          template_file="pages/index.html"
+          site_dir="_site"
+          if [[ ! -s "$hosts_file" || ! -s "$template_file" ]]; then
+            echo "Generated hosts.txt or Pages template is missing or empty." >&2
             exit 1
           fi
-
-          domain_count="$(grep -cE '^0\.0\.0\.0 [a-z0-9.-]+$' "$generated_file" || true)"
+          domain_count="$(grep -cE '^0\.0\.0\.0 [a-z0-9.-]+$' "$hosts_file" || true)"
           if [[ "$domain_count" -lt 1 ]]; then
             echo "Generated hosts.txt contains no valid blocklist entries." >&2
             exit 1
           fi
+          mkdir -p "$site_dir"
+          cp "$hosts_file" "$site_dir/hosts.txt"
+          cp "$template_file" "$site_dir/index.html"
+          touch "$site_dir/.nojekyll"
+          echo "Prepared Pages site with $domain_count blocklist entries."
 
-          echo "Validated $domain_count blocklist entries."
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
 
-      - name: Compare with the currently published list
-        id: compare
-        shell: bash
-        env:
-          PUBLISHED_HOSTS_URL: https://eugenescodes.github.io/adblock2mikrotik/hosts.txt
-        run: |
-          set -euo pipefail
-
-          generated_file="$RUNNER_TEMP/hosts.txt"
-          published_file="$RUNNER_TEMP/published-hosts.txt"
-          compare_url="${PUBLISHED_HOSTS_URL}?verify=${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-
-          # Do not use curl --fail here: HTTP 404 is a valid signal for the
-          # first deployment. Network errors are still treated as failures.
-          curl_exit=0
-          http_status="$(curl \
-            --silent \
-            --show-error \
-            --location \
-            --max-redirs 5 \
-            --connect-timeout 10 \
-            --max-time 120 \
-            --retry 3 \
-            --retry-delay 2 \
-            --retry-max-time 45 \
-            --proto '=https' \
-            --proto-redir '=https' \
-            --output "$published_file" \
-            --write-out '%{http_code}' \
-            "$compare_url")" || curl_exit=$?
-
-          if [[ "$curl_exit" -ne 0 ]]; then
-            echo "Could not retrieve the currently published blocklist (curl exit $curl_exit)." >&2
-            exit "$curl_exit"
-          fi
-
-          case "$http_status" in
-            404)
-              echo "Published hosts.txt does not exist yet; this is the initial deployment."
-              changed=true
-              ;;
-            200)
-              # The generated timestamp changes on every run. Ignore only that
-              # line; compare all other metadata and all blocklist entries.
-              diff_status=0
-              diff -u \
-                <(sed '/^# Last modified:/d' "$generated_file") \
-                <(sed '/^# Last modified:/d' "$published_file") \
-                > "$RUNNER_TEMP/hosts.diff" || diff_status=$?
-
-              case "$diff_status" in
-                0)
-                  changed=false
-                  ;;
-                1)
-                  changed=true
-                  echo "The generated blocklist differs from the published version."
-                  ;;
-                *)
-                  cat "$RUNNER_TEMP/hosts.diff" >&2 || true
-                  echo "Failed to compare generated and published blocklists." >&2
-                  exit "$diff_status"
-                  ;;
-              esac
-              ;;
-            *)
-              echo "Unexpected HTTP status while checking published hosts.txt: $http_status" >&2
-              exit 1
-              ;;
-          esac
-
-          echo "changed=$changed" >> "$GITHUB_OUTPUT"
-          echo "Blocklist changed: $changed"
-
-      - name: Upload generated blocklist
-        if: steps.compare.outputs.changed == 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
-          name: hosts-publish-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/hosts.txt
-          if-no-files-found: error
+          name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
+          path: _site
           retention-days: 1
 
-  publish:
-    name: Publish changed blocklist to GitHub Pages
-    needs: generate
-    if: needs.generate.outputs.changed == 'true'
-    permissions:
-      contents: read
-      pages: write # Required to deploy the generated blocklist to GitHub Pages
-      id-token: write # Required for GitHub Pages OIDC deployment
-    uses: $/.github/workflows/publish-hosts.yml
-    with:
-      artifact-name: hosts-publish-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346b # v5.0.1
+        with:
+          artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Verify published homepage and blocklist
+        shell: bash
+        env:
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$PAGE_URL" ]]; then
+            echo "GitHub Pages deployment did not return a page URL." >&2
+            exit 1
+          fi
+          base_url="${PAGE_URL%/}"
+          cache_bust="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          index_url="${base_url}/?verify=${cache_bust}"
+          hosts_url="${base_url}/hosts.txt?verify=${cache_bust}"
+          index_file="$RUNNER_TEMP/published-index.html"
+          hosts_file="$RUNNER_TEMP/published-hosts.txt"
+          for attempt in {1..10}; do
+            rm -f "$index_file" "$hosts_file"
+            index_status="$(curl --silent --show-error --location --max-redirs 5 \
+              --connect-timeout 10 --max-time 20 --proto '=https' --proto-redir '=https' \
+              --output "$index_file" --write-out '%{http_code}' "$index_url" || true)"
+            hosts_status="$(curl --silent --show-error --location --max-redirs 5 \
+              --connect-timeout 10 --max-time 30 --proto '=https' --proto-redir '=https' \
+              --output "$hosts_file" --write-out '%{http_code}' "$hosts_url" || true)"
+            if [[ "$index_status" == "200" && "$hosts_status" == "200" ]] \
+              && grep -qi '<title>adblock2mikrotik</title>' "$index_file" \
+              && grep -q 'href="./hosts.txt"' "$index_file" \
+              && grep -q '<a href="./hosts.txt">https://eugenescodes.github.io/adblock2mikrotik/hosts.txt</a>' "$index_file" \
+              && cmp --silent "$RUNNER_TEMP/hosts.txt" "$hosts_file"; then
+              echo "GitHub Pages homepage and hosts.txt are available and verified."
+              echo "Published URL: ${base_url}/hosts.txt"
+              exit 0
+            fi
+            echo "Attempt $attempt/10: homepage HTTP ${index_status:-n/a}; hosts.txt HTTP ${hosts_status:-n/a}."
+            if [[ "$attempt" -lt 10 ]]; then sleep 5; fi
+          done
+          echo "GitHub Pages verification failed after 10 attempts." >&2
+          exit 1
