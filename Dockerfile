@@ -1,6 +1,6 @@
 # ─── Stage 1: builder ───
 # Build the application in a separate image so the runtime image needs no uv.
-FROM python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS builder
+FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS builder
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 
 # Use the Python provided by this image instead of downloading a managed one.
@@ -26,7 +26,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 # ─── Stage 2: runtime ───
 # Use the same Python version and Debian release as the builder: the venv
 # refers to the interpreter at the same system path in both images.
-FROM python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b
+FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
 
 # Keep logs visible and avoid writing bytecode into the container filesystem.
 ENV PYTHONUNBUFFERED=1 \
