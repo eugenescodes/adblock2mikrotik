@@ -8,6 +8,7 @@ updates:
       interval: daily
     cooldown:
       default-days: 7
+    versioning-strategy: increase
 
   # Configuration for pre-commit hooks
   - package-ecosystem: pre-commit
@@ -16,6 +17,7 @@ updates:
       interval: daily
     cooldown:
       default-days: 7
+    versioning-strategy: increase
 
   # Configuration for Python dependencies managed by uv
   - package-ecosystem: uv
@@ -24,6 +26,7 @@ updates:
       interval: daily
     cooldown:
       default-days: 7
+    versioning-strategy: increase
 
   # Configuration for Docker dependencies
   - package-ecosystem: docker
@@ -32,3 +35,4 @@ updates:
       interval: daily
     cooldown:
       default-days: 7
+    versioning-strategy: increase
