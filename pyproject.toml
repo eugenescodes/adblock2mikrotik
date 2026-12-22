@@ -23,7 +23,7 @@ dev = [
 ]
 
 [tool.ty.environment]
-python-version = "3.12"
+python-version = "3.14"
 
 [tool.pytest]
 addopts = ["-ra", "-q"]

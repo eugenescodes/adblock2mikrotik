@@ -14,10 +14,14 @@ jobs:
   # Check-only: nothing is fixed or committed here. Formatting is fixed locally
   # by the pre-commit hook (see README → Development); CI fails if it wasn't run.
   lint-and-test:
-    name: Lint and test
+    name: Lint and test (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13", "3.14"]
     concurrency:
-      group: lint-and-test-${{ github.ref }}
+      group: lint-and-test-${{ github.ref }}-${{ matrix.python-version }}
       cancel-in-progress: true
     steps:
       - name: Checkout
@@ -28,7 +32,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version-file: ".python-version"
+          python-version: "${{ matrix.python-version }}"
 
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
