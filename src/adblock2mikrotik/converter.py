@@ -381,6 +381,10 @@ def main(argv: list[str] | None = None) -> None:
                 failed_sources.append(url)
             fetched_domains[url] = domains
 
+        # Futures retain their results after result() returns.
+        futures.clear()
+        del future, domains
+
     # A configured source that could not be fetched means the
     # artifact would be
     # narrower than what the config promises, so the whole run
@@ -425,14 +429,14 @@ def main(argv: list[str] | None = None) -> None:
     # guarantees every configured source yielded at least one
     # validated domain.
 
-    logger.info(
-        f"Total unique domains across all sources: {len(unique_domains):,}"
-    )
+    total_count = len(unique_domains)
+    logger.info(f"Total unique domains across all sources: {total_count:,}")
+    del unique_domains
 
     if args.dry_run:
         logger.info(f"Dry run: {output_file} was not written.")
     else:
-        write_output(output_file, source_data, len(unique_domains))
+        write_output(output_file, source_data, total_count)
         logger.info(f"Done! Written to: {output_file}")
     elapsed_time = time.monotonic() - start_time
     logger.info(f"Elapsed: {elapsed_time:.2f}s")
